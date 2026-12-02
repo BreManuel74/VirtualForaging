@@ -6644,13 +6644,17 @@ def generate_descriptive_stats_report(all_results, level_stats_data=None, output
 
     # ── Build per-animal × (overall + week) data for one DV ──────────────────
 
-    def _build_dv_data(col_or_fn):
+    def _build_dv_data(col_or_fn, overall_use_last=False):
         """Return (overall_by_cond, week_by_cond).
 
         overall_by_cond : {cond: [per-animal grand mean]}
         week_by_cond    : {week_num: {cond: [per-animal week mean]}}
         Per-animal weekly means are computed first; only those means feed into
         the group statistics (avoids session-level pseudoreplication).
+
+        overall_use_last : if True, overall_by_cond holds each animal's *last*
+            valid value (true final value, e.g. ending level of its final
+            session) instead of its grand mean across all sessions.
         """
         overall: dict = {c: [] for c in conditions_sorted}
         by_week: dict = {}
@@ -6669,7 +6673,7 @@ def generate_descriptive_stats_report(all_results, level_stats_data=None, output
                     wk = i // 4 + 1
                     wk_vals.setdefault(wk, []).append(fv)
             if grand_vals:
-                overall[cond].append(float(np.mean(grand_vals)))
+                overall[cond].append(grand_vals[-1] if overall_use_last else float(np.mean(grand_vals)))
             for wk, wv in wk_vals.items():
                 if wk not in by_week:
                     by_week[wk] = {c: [] for c in conditions_sorted}
@@ -6949,7 +6953,11 @@ def generate_descriptive_stats_report(all_results, level_stats_data=None, output
 
         # Per-DV sheets (Overview written last, then moved to front)
         for dv_label, col_or_fn, tab_name in _DV_SPECS:
-            overall_cond, week_cond = _build_dv_data(col_or_fn)
+            # Ending Level's "Overall" stats use each mouse's true final value
+            # (ending level of its last session) rather than its mean across
+            # all sessions, since averaging levels across weeks is meaningless.
+            overall_cond, week_cond = _build_dv_data(
+                col_or_fn, overall_use_last=(col_or_fn == 'ending_level'))
             all_dv_overall.append((dv_label, overall_cond))
             _write_dv_sheet(writer, tab_name, overall_cond, week_cond)
 
